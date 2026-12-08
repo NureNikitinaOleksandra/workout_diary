@@ -1,3 +1,4 @@
+import 'repository.dart';
 import 'wellbeing.dart';
 import 'workout_data.dart'
     show
@@ -25,7 +26,7 @@ class const WorkoutEntry({
   required final double distanceKm,
   required final int pulse,
   required final Wellbeing feeling,
-}) {
+}) implements Identifiable {
   this
     : assert(activity != '', 'Вид активності не може бути порожнім'),
       assert(
@@ -168,6 +169,7 @@ class const WorkoutEntry({
   static void clearCache() => _cache.clear();
 
   /// Унікальний ідентифікатор запису тренування.
+  @override
   String get id => buildId(
     date: date,
     activity: activity,

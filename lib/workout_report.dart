@@ -1,7 +1,9 @@
 import 'workout_analytics.dart';
-import 'workout_data.dart';
-import 'workout_parser.dart';
-import 'workout_validator.dart';
+import 'workout_data.dart' show rawWorkoutRecords;
+import 'workout_entry.dart';
+import 'workout_extensions.dart';
+import 'workout_parser.dart' show maskDateYear;
+import 'workout_validator.dart' show formatWorkoutAge;
 
 /// Критерій сортування тренувань за датою.
 const String sortByDate = 'date';
@@ -38,12 +40,7 @@ typedef ActivityGroupStats = ({
 });
 
 /// Форматує [date] у рядок стандарту `РРРР-ММ-ДД`.
-String formatIsoDate(DateTime date) {
-  final year = date.year.toString().padLeft(4, '0');
-  final month = date.month.toString().padLeft(2, '0');
-  final day = date.day.toString().padLeft(2, '0');
-  return '$year-$month-$day';
-}
+String formatIsoDate(DateTime date) => date.toIsoDate();
 
 /// Групує тренування [entries] у відображення за видом активності.
 Map<String, List<WorkoutEntry>> groupWorkoutsByActivity(
@@ -53,7 +50,6 @@ Map<String, List<WorkoutEntry>> groupWorkoutsByActivity(
     <String, List<WorkoutEntry>>{},
     (grouped, entry) {
       grouped.putIfAbsent(entry.activity, () => <WorkoutEntry>[]).add(entry);
-
       return grouped;
     },
   );
@@ -188,7 +184,7 @@ String formatWorkoutReport({
 
   final longest = summary.longestWorkout;
   if (longest != null) {
-    final ageDays = workoutAgeInDays(longest, referenceDate: now);
+    final ageDays = longest.ageInDays(referenceDate: now);
     buffer.writeln(
       '  Найдовше тренування: ${longest.activity}, ${longest.durationMin} хв '
       '(${formatWorkoutAge(ageDays)})',
@@ -213,14 +209,14 @@ String formatWorkoutReport({
   );
   for (final entry in sortedTop) {
     final maskedDate = maskDateYear(formatIsoDate(entry.date));
-    final ageDays = workoutAgeInDays(entry, referenceDate: now);
+    final ageDays = entry.ageInDays(referenceDate: now);
     buffer.writeln(
       '  $maskedDate$separator'
       '${entry.activity.padRight(_activityColWidth)}$separator'
       '${entry.durationMin.toString().padLeft(3)} хв$separator'
       '${entry.distanceKm.toStringAsFixed(1).padLeft(5)} км$separator'
       '${entry.pulse} уд/хв$separator'
-      '${entry.feeling.padRight(_feelingColWidth)}$separator'
+      '${entry.feeling.label.padRight(_feelingColWidth)}$separator'
       '${formatWorkoutAge(ageDays)}',
     );
   }

@@ -1,4 +1,7 @@
-import 'workout_data.dart';
+import 'activity_session.dart';
+import 'wellbeing.dart';
+import 'workout_entry.dart';
+import 'workout_extensions.dart';
 
 /// Кількість хвилин в одній годині для обчислення середньої швидкості.
 const int minutesPerHour = 60;
@@ -9,7 +12,19 @@ const int defaultLongWorkoutMin = 45;
 /// Пороговий пульс (уд/хв) для відбору інтенсивних тренувань за замовчуванням.
 const int defaultHighPulseThreshold = 155;
 
-/// Агрегована статистика за колекцією тренувань.
+/// Пороговий пульс (уд/хв) для тривалого силового навантаження.
+const int _moderateStrengthPulseThreshold = 135;
+
+/// Поріг довгої кардіодистанції (км).
+const double _longCardioDistanceKm = 7.0;
+
+/// Поріг тривалого силового тренування (хв).
+const int _longStrengthMinutes = 60;
+
+/// Запис із результатами імпорту CSV-рядків: валідні об'єкти та описи помилок.
+typedef CsvImportReport = ({List<WorkoutEntry> entries, List<String> errors});
+
+/// Агрегована статистика за колекцією об'єктів [WorkoutEntry].
 typedef WorkoutSummary = ({
   int count,
   int totalDurationMin,
@@ -17,10 +32,28 @@ typedef WorkoutSummary = ({
   double averagePulse,
   int maxDurationMin,
   WorkoutEntry? longestWorkout,
+  double averageCalories,
 });
 
 /// Показник середньої швидкості для окремого дистанційного тренування.
 typedef WorkoutSpeedItem = ({DateTime date, String activity, double speedKmh});
+
+/// Розбирає послідовність сирих CSV-рядків [rawLines] і повертає запис
+/// із переліком коректних [WorkoutEntry] та журналом відхилених рядків.
+CsvImportReport importWorkoutsFromCsv(Iterable<String> rawLines) {
+  final entries = <WorkoutEntry>[];
+  final errors = <String>[];
+
+  for (final (index, line) in rawLines.indexed) {
+    try {
+      entries.add(WorkoutEntry.fromCsv(line));
+    } on FormatException catch (error) {
+      errors.add('Рядок ${index + 1}: ${error.message}');
+    }
+  }
+
+  return (entries: entries, errors: errors);
+}
 
 /// Повертає замикання-предикат для відбору тренувань тривалістю від [minMinutes] хв.
 bool Function(WorkoutEntry) minDurationFilter(int minMinutes) {
@@ -64,7 +97,7 @@ List<WorkoutSpeedItem> calculateWorkoutSpeeds(Iterable<WorkoutEntry> entries) {
         (entry) => (
           date: entry.date,
           activity: entry.activity,
-          speedKmh: entry.distanceKm / (entry.durationMin / minutesPerHour),
+          speedKmh: entry.speedKmh,
         ),
       )
       .toList();
@@ -81,7 +114,8 @@ double totalDistanceForLongWorkouts(
       .fold<double>(0.0, (sum, km) => sum + km);
 }
 
-/// Обчислює зведені статистичні показники для колекції [entries].
+/// Обчислює зведені статистичні показники для колекції [entries]
+/// та повертає їх у вигляді іменованого запису [WorkoutSummary].
 WorkoutSummary computeWorkoutSummary(Iterable<WorkoutEntry> entries) {
   final list = entries.toList();
   if (list.isEmpty) {
@@ -92,6 +126,7 @@ WorkoutSummary computeWorkoutSummary(Iterable<WorkoutEntry> entries) {
       averagePulse: 0.0,
       maxDurationMin: 0,
       longestWorkout: null,
+      averageCalories: 0.0,
     );
   }
 
@@ -103,9 +138,7 @@ WorkoutSummary computeWorkoutSummary(Iterable<WorkoutEntry> entries) {
       .map((entry) => entry.distanceKm)
       .fold<double>(0.0, (sum, km) => sum + km);
 
-  final totalPulse = list
-      .map((entry) => entry.pulse)
-      .fold<int>(0, (sum, pulse) => sum + pulse);
+  final averagePulse = list.map((entry) => entry.pulse).averageOrZero();
 
   final maxDurationMin = list
       .map((entry) => entry.durationMin)
@@ -115,12 +148,35 @@ WorkoutSummary computeWorkoutSummary(Iterable<WorkoutEntry> entries) {
       .where((entry) => entry.durationMin == maxDurationMin)
       .firstOrNull;
 
+  final averageCalories = list
+      .map((entry) => ActivitySession.fromEntry(entry).estimateCalories())
+      .averageOrZero();
+
   return (
     count: list.length,
     totalDurationMin: totalDurationMin,
     totalDistanceKm: totalDistanceKm,
-    averagePulse: totalPulse / list.length,
+    averagePulse: averagePulse,
     maxDurationMin: maxDurationMin,
     longestWorkout: longestWorkout,
+    averageCalories: averageCalories,
   );
 }
+
+/// Оцінює рівень навантаження сесії [session] за допомогою об’єктних зразків
+/// та охоронців `when` у вичерпному `switch`-виразі.
+String evaluateSessionLoad(ActivitySession session) => switch (session) {
+  CardioSession(:final pulse, :final distanceKm)
+      when pulse >= defaultHighPulseThreshold &&
+          distanceKm >= _longCardioDistanceKm =>
+    'Високе кардіонавантаження: потрібне посилене відновлення',
+  CardioSession(:final feeling) when feeling == Wellbeing.fatigue =>
+    'Втома під час кардіо: варто знизити темп наступного разу',
+  CardioSession() => 'Стандартне кардіотренування в межах норми',
+  StrengthSession(:final durationMin, :final pulse)
+      when durationMin >= _longStrengthMinutes &&
+          pulse >= _moderateStrengthPulseThreshold =>
+    'Тривале силове навантаження: додайте день відпочинку',
+  StrengthSession() => 'Збалансоване силове заняття',
+  RecoverySession() => 'Легке відновлювальне заняття без перевантаження',
+};
