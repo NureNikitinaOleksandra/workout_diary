@@ -9,58 +9,43 @@ import 'workout_data.dart'
         minDistanceKm,
         minDurationMin,
         minPulse;
+import 'workout_extensions.dart';
 import 'workout_parser.dart' show parseDateStrict;
 
 /// Кількість хвилин в одній годині для обчислення середньої швидкості.
 const int _minutesPerHour = 60;
 
 /// Незмінна модель запису про фізичне тренування (варіант 7).
-class WorkoutEntry {
-  /// Дата проведення тренування.
-  final DateTime date;
-
-  /// Назва виду активності (наприклад, «Біг», «Плавання», «Силове»).
-  final String activity;
-
-  /// Тривалість тренування у хвилинах.
-  final int durationMin;
-
-  /// Подолана дистанція в кілометрах.
-  final double distanceKm;
-
-  /// Середній пульс за тренування (уд/хв).
-  final int pulse;
-
-  /// Оцінка самопочуття після завершення тренування.
-  final Wellbeing feeling;
+///
+/// Оголошена з використанням первинного константного конструктора Dart 3.13.
+class const WorkoutEntry({
+  required final DateTime date,
+  required final String activity,
+  required final int durationMin,
+  required final double distanceKm,
+  required final int pulse,
+  required final Wellbeing feeling,
+}) {
+  this
+    : assert(activity != '', 'Вид активності не може бути порожнім'),
+      assert(
+        durationMin >= minDurationMin && durationMin <= maxDurationMin,
+        'Тривалість має бути в межах $minDurationMin–$maxDurationMin хв',
+      ),
+      assert(
+        distanceKm >= minDistanceKm && distanceKm <= maxDistanceKm,
+        'Дистанція має бути в межах $minDistanceKm–$maxDistanceKm км',
+      ),
+      assert(
+        pulse >= minPulse && pulse <= maxPulse,
+        'Пульс має бути в межах $minPulse–$maxPulse уд/хв',
+      );
 
   /// Внутрішній кеш екземплярів для фабричного конструктора [WorkoutEntry.cached].
   static final Map<String, WorkoutEntry> _cache = {};
 
-  /// Створює незмінний запис тренування з перевіркою інваріантів у режимі налагодження.
-  const WorkoutEntry({
-    required this.date,
-    required this.activity,
-    required this.durationMin,
-    required this.distanceKm,
-    required this.pulse,
-    required this.feeling,
-  }) : assert(activity != '', 'Вид активності не може бути порожнім'),
-       assert(
-         durationMin >= minDurationMin && durationMin <= maxDurationMin,
-         'Тривалість має бути в межах $minDurationMin–$maxDurationMin хв',
-       ),
-       assert(
-         distanceKm >= minDistanceKm && distanceKm <= maxDistanceKm,
-         'Дистанція має бути в межах $minDistanceKm–$maxDistanceKm км',
-       ),
-       assert(
-         pulse >= minPulse && pulse <= maxPulse,
-         'Пульс має бути в межах $minPulse–$maxPulse уд/хв',
-       );
-
-  /// Іменований конструктор для швидкого створення відновлювального тренування.
-  WorkoutEntry.recovery({
+  /// Перенаправляючий конструктор для швидкого створення відновлювального заняття.
+  const WorkoutEntry.recovery({
     required DateTime date,
     required int durationMin,
     required int pulse,
@@ -172,10 +157,7 @@ class WorkoutEntry {
     required int durationMin,
     required int pulse,
   }) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '$year-$month-${day}_${activity.trim().toLowerCase()}_'
+    return '${date.toIsoDate()}_${activity.trim().toLowerCase()}_'
         '${durationMin}_$pulse';
   }
 
@@ -194,12 +176,7 @@ class WorkoutEntry {
   );
 
   /// Дата тренування в ISO-форматі `РРРР-ММ-ДД`.
-  String get isoDate {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '$year-$month-$day';
-  }
+  String get isoDate => date.toIsoDate();
 
   /// Середня швидкість у км/год (для тренувань без дистанції повертає `0.0`).
   double get speedKmh =>
@@ -209,12 +186,8 @@ class WorkoutEntry {
   double? get paceMinPerKm => distanceKm <= 0 ? null : durationMin / distanceKm;
 
   /// Обчислює вік тренування у повних календарних днях відносно [referenceDate].
-  int ageInDays({DateTime? referenceDate}) {
-    final now = referenceDate ?? DateTime.now();
-    final today = DateTime.utc(now.year, now.month, now.day);
-    final entryDay = DateTime.utc(date.year, date.month, date.day);
-    return today.difference(entryDay).inDays;
-  }
+  int ageInDays({DateTime? referenceDate}) =>
+      date.calendarDaysUntil(referenceDate ?? DateTime.now());
 
   @override
   String toString() =>
