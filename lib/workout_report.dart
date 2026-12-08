@@ -5,11 +5,19 @@ import 'workout_extensions.dart';
 import 'workout_parser.dart' show maskDateYear;
 import 'workout_validator.dart' show formatWorkoutAge;
 
-/// Критерій сортування тренувань за датою.
-const String sortByDate = 'date';
+/// Критерій сортування записів про тренування.
+enum WorkoutSortBy {
+  /// Сортування за календарною датою тренування.
+  date('датою'),
 
-/// Критерій сортування тренувань за тривалістю.
-const String sortByDuration = 'duration';
+  /// Сортування за тривалістю тренування у хвилинах.
+  duration('тривалістю');
+
+  const WorkoutSortBy(this.label);
+
+  /// Назва критерію для підстановки в заголовок звіту.
+  final String label;
+}
 
 /// Кількість записів у рейтингу звіту за замовчуванням.
 const int defaultTopCount = 5;
@@ -89,7 +97,7 @@ List<ActivityGroupStats> summarizeActivityGroups(
 /// Напрям сортування задається іменованим параметром [descending].
 List<WorkoutEntry> sortWorkouts(
   Iterable<WorkoutEntry> entries, {
-  String sortBy = sortByDate,
+  WorkoutSortBy sortBy = WorkoutSortBy.date,
   bool descending = false,
 }) {
   final sorted = <WorkoutEntry>[...entries]
@@ -97,15 +105,18 @@ List<WorkoutEntry> sortWorkouts(
       final first = descending ? b : a;
       final second = descending ? a : b;
 
-      if (sortBy == sortByDuration) {
-        final byDuration = first.durationMin.compareTo(second.durationMin);
-        return byDuration != 0 ? byDuration : first.date.compareTo(second.date);
+      switch (sortBy) {
+        case WorkoutSortBy.duration:
+          final byDuration = first.durationMin.compareTo(second.durationMin);
+          return byDuration != 0
+              ? byDuration
+              : first.date.compareTo(second.date);
+        case WorkoutSortBy.date:
+          final byDate = first.date.compareTo(second.date);
+          return byDate != 0
+              ? byDate
+              : first.durationMin.compareTo(second.durationMin);
       }
-
-      final byDate = first.date.compareTo(second.date);
-      return byDate != 0
-          ? byDate
-          : first.durationMin.compareTo(second.durationMin);
     });
 
   return sorted;
@@ -120,7 +131,7 @@ String formatWorkoutReport({
   String title = defaultReportTitle,
   int topCount = defaultTopCount,
   bool descending = true,
-  String sortBy = sortByDuration,
+  WorkoutSortBy sortBy = WorkoutSortBy.duration,
   String separator = defaultColumnSeparator,
   DateTime? referenceDate,
 }) {
@@ -203,9 +214,8 @@ String formatWorkoutReport({
   }
 
   final orderLabel = descending ? 'за спаданням' : 'за зростанням';
-  final criterionLabel = sortBy == sortByDuration ? 'тривалістю' : 'датою';
   buffer.writeln(
-    '\n[Топ-$topCount тренувань (за $criterionLabel, $orderLabel)]',
+    '\n[Топ-$topCount тренувань (за ${sortBy.label}, $orderLabel)]',
   );
   for (final entry in sortedTop) {
     final maskedDate = maskDateYear(formatIsoDate(entry.date));
