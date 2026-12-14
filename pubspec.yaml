@@ -1,5 +1,5 @@
 name: workout_diary
-description: A sample command-line application.
+description: Консольний застосунок «Щоденник тренувань» для обліку, валідації та аналізу тренувань.
 version: 1.0.0
 # repository: https://github.com/my_org/my_repo
 

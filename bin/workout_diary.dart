@@ -1,106 +1,62 @@
-import 'package:workout_diary/activity_session.dart';
-import 'package:workout_diary/repository.dart';
-import 'package:workout_diary/wellbeing.dart';
+import 'package:workout_diary/async_experiments.dart';
+import 'package:workout_diary/async_repository.dart';
 import 'package:workout_diary/workout_analytics.dart';
 import 'package:workout_diary/workout_data.dart' show rawWorkoutRecords;
 import 'package:workout_diary/workout_entry.dart';
 
-/// Кількість перших сесій, що виводяться для детального звіту в консоль.
-const int _previewSessionsLimit = 5;
+/// Точка входу застосунку (ЛР 3, Future, async/await та обробка помилок).
+Future<void> main() async {
+  final imported = importWorkoutsFromCsv(rawWorkoutRecords);
+  final sampleEntries = imported.entries.take(3).toList();
 
-/// Точка входу консольного застосунку «Щоденник тренувань» (ЛР 2).
-void main() {
-  // 1. Імпорт CSV через функцію, що повертає Record, та його деструктуризація
-  final (:entries, :errors) = importWorkoutsFromCsv(rawWorkoutRecords);
-
-  print('Імпортовано записів WorkoutEntry: ${entries.length}');
-  print('Відхилено рядків: ${errors.length}');
-  for (final error in errors) {
-    print('  - $error');
+  // 1. Базові CRUD-операції асинхронного сховища (п. 2)
+  final repository = AsyncRepository<WorkoutEntry>();
+  for (final entry in sampleEntries) {
+    await repository.save(entry);
   }
+  final allLoaded = await repository.loadAll();
+  final firstId = sampleEntries.first.id;
+  final found = await repository.load(firstId);
+  final removed = await repository.delete(firstId);
 
-  // 2. Збереження узагальненим сховищем Repository<WorkoutEntry>
-  final repository = Repository<WorkoutEntry>()..addAll(entries);
-  final recoveryEntry = WorkoutEntry.recovery(
-    date: DateTime(2026, 11, 29),
-    durationMin: 25,
-    pulse: 98,
-    feeling: Wellbeing.excellent,
-  );
-  repository.add(recoveryEntry);
+  print('1. Асинхронне сховище AsyncRepository');
+  print('Завантажено записів: ${allLoaded.length}');
+  print('Пошук за id: ${found?.activity} (${found?.isoDate})');
+  print('Видалено запис: $removed, залишилось у сховищі: ${repository.count}');
 
-  final found = repository.findById(recoveryEntry.id);
-  final excellentCount = repository
-      .where((e) => e.feeling == Wellbeing.excellent)
-      .length;
-
-  print('\n--- Узагальнене сховище Repository<WorkoutEntry> ---');
-  print('Усього унікальних записів: ${repository.length}');
-  print('Пошук за id (${recoveryEntry.id}):${found != null}');
-  print('Тренувань із самопочуттям "Відмінно": $excellentCount');
-
-  // 3. Деструктуризація зведеного запису WorkoutSummary
-  final (
-    :count,
-    :totalDurationMin,
-    :totalDistanceKm,
-    :averagePulse,
-    :maxDurationMin,
-    :longestWorkout,
-    :averageCalories,
-  ) = computeWorkoutSummary(
-    repository.all,
-  );
-
-  print('\n--- Зведена статистика (Record) ---');
+  // 2. Демонстрація «забутого await» (пп. 1 і 3)
+  // УВАГА: для першого запуску та скріншота лінтера залиште рядок без await;
+  // перед фінальним комітом додайте `await` перед `repository.loadAll()`.
+  print('\n2. Виклик з await (порівняння із забутим await)');
+  final loadedWithAwait = await repository.loadAll();
   print(
-    'Кількість: $count, час: $totalDurationMin хв '
-    '(макс: $maxDurationMin хв), дистанція: ${totalDistanceKm.toStringAsFixed(1)} км',
+    'Результат виклику з await: отримано ${loadedWithAwait.length} записів',
   );
-  print(
-    'Середній пульс: ${averagePulse.toStringAsFixed(1)} уд/хв, '
-    'середні витрати: ${averageCalories.toStringAsFixed(0)} ккал',
-  );
-  if (longestWorkout != null) {
-    print('Найдовше тренування: $longestWorkout');
+
+  // 3. Порівняння послідовного та одночасного запуску 3 операцій по 500 мс (п. 4)
+  print('\n3. Stopwatch: послідовно проти Future.wait');
+  final sequential = await runSequentialOperations();
+  print('Послідовні await (3 × 500 мс): ${sequential.elapsedMs} мс');
+
+  final concurrent = await runConcurrentOperations();
+  print('Одночасний Future.wait (3 × 500 мс): ${concurrent.elapsedMs} мс');
+
+  // 4. Обробка помилки групи операцій: Future.wait проти .wait (п. 5)
+  print('\n4. Обробка помилок: Future.wait проти .wait');
+  final repoForFutureWait = AsyncRepository<WorkoutEntry>();
+  print(await testFutureWaitPartialFailure(repoForFutureWait, sampleEntries));
+
+  final repoForListWait = AsyncRepository<WorkoutEntry>();
+  print(await testRecordListWaitPartialFailure(repoForListWait, sampleEntries));
+
+  // 5. Неспіймана асинхронна помилка при try/catch без await (п. 6)
+  // Тимчасово розкоментуйте блок нижче для отримання скріншота неспійманого
+  // винятку, після чого замініть на виклик із `await` перед комітом.
+  print('\n5. try/catch навколо виклику без await');
+  try {
+    await repository.save(sampleEntries.first, simulateError: true);
+    print('Блок try завершився без винятку!');
+  } on RepositoryException catch (e) {
+    print('Спіймано в try/catch: $e');
   }
-
-  // 4. Запечатана ієрархія ActivitySession та зіставлення зі зразком (when)
-  final sessions = [
-    for (final entry in repository.all) ActivitySession.fromEntry(entry),
-  ];
-
-  print('\n--- Аналіз навантаження (sealed + when) ---');
-  for (final session in sessions.take(_previewSessionsLimit)) {
-    final loadNote = evaluateSessionLoad(session);
-    final restHours = recommendedRestHours(session);
-    print(
-      '  • ${session.categoryTitle}: $loadNote (відпочинок $restHours год)',
-    );
-  }
-
-  // 5. Демонстрація кешування та контракту == / hashCode у Set
-  final cachedFirst = WorkoutEntry.cached(
-    date: DateTime(2026, 12, 1),
-    activity: 'Біг',
-    durationMin: 35,
-    distanceKm: 6.0,
-    pulse: 150,
-    feeling: Wellbeing.good,
-  );
-  final cachedSecond = WorkoutEntry.cached(
-    date: DateTime(2026, 12, 1),
-    activity: '  біг ',
-    durationMin: 35,
-    distanceKm: 6.0,
-    pulse: 150,
-    feeling: Wellbeing.good,
-  );
-  final uniqueEntries = <WorkoutEntry>{cachedFirst, cachedSecond};
-
-  print('\n--- Кеш та рівність у Set ---');
-  print(
-    'identical(cachedFirst, cachedSecond): ${identical(cachedFirst, cachedSecond)}',
-  );
-  print('Розмір Set<WorkoutEntry>: ${uniqueEntries.length}');
 }
