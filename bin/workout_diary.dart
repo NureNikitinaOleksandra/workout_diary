@@ -1,106 +1,111 @@
-import 'package:workout_diary/activity_session.dart';
-import 'package:workout_diary/repository.dart';
-import 'package:workout_diary/wellbeing.dart';
+import 'dart:async';
+
+import 'package:workout_diary/async_experiments.dart';
+import 'package:workout_diary/async_repository.dart';
 import 'package:workout_diary/workout_analytics.dart';
 import 'package:workout_diary/workout_data.dart' show rawWorkoutRecords;
 import 'package:workout_diary/workout_entry.dart';
+import 'package:workout_diary/workout_isolate_worker.dart';
+import 'package:workout_diary/workout_stream_service.dart';
 
-/// Кількість перших сесій, що виводяться для детального звіту в консоль.
-const int _previewSessionsLimit = 5;
+/// Точка входу застосунку (ЛР 3: Future, Stream та Isolate.run).
+Future<void> main() async {
+  final imported = importWorkoutsFromCsv(rawWorkoutRecords);
+  final entries = imported.entries;
+  final sampleEntries = entries.take(3).toList();
 
-/// Точка входу консольного застосунку «Щоденник тренувань» (ЛР 2).
-void main() {
-  // 1. Імпорт CSV через функцію, що повертає Record, та його деструктуризація
-  final (:entries, :errors) = importWorkoutsFromCsv(rawWorkoutRecords);
-
-  print('Імпортовано записів WorkoutEntry: ${entries.length}');
-  print('Відхилено рядків: ${errors.length}');
-  for (final error in errors) {
-    print('  - $error');
+  // ЕТАП 1: Future та AsyncRepository
+  print('1. Асинхронне сховище AsyncRepository');
+  final repository = AsyncRepository<WorkoutEntry>();
+  for (final entry in sampleEntries) {
+    await repository.save(entry);
   }
+  final allLoaded = await repository.loadAll();
+  final found = await repository.load(sampleEntries.first.id);
+  final removed = await repository.delete(sampleEntries.first.id);
+  print('Завантажено записів: ${allLoaded.length}');
+  print('Пошук за id: ${found?.activity} (${found?.isoDate})');
+  print('Видалено запис: $removed, залишилось: ${repository.count}');
 
-  // 2. Збереження узагальненим сховищем Repository<WorkoutEntry>
-  final repository = Repository<WorkoutEntry>()..addAll(entries);
-  final recoveryEntry = WorkoutEntry.recovery(
-    date: DateTime(2026, 11, 29),
-    durationMin: 25,
-    pulse: 98,
-    feeling: Wellbeing.excellent,
-  );
-  repository.add(recoveryEntry);
+  print('\n2. Stopwatch: послідовно проти Future.wait');
+  final sequential = await runSequentialOperations();
+  print('Послідовні await (3 × 500 мс): ${sequential.elapsedMs} мс');
+  final concurrent = await runConcurrentOperations();
+  print('Одночасний Future.wait (3 × 500 мс): ${concurrent.elapsedMs} мс');
 
-  final found = repository.findById(recoveryEntry.id);
-  final excellentCount = repository
-      .where((e) => e.feeling == Wellbeing.excellent)
-      .length;
-
-  print('\n--- Узагальнене сховище Repository<WorkoutEntry> ---');
-  print('Усього унікальних записів: ${repository.length}');
-  print('Пошук за id (${recoveryEntry.id}):${found != null}');
-  print('Тренувань із самопочуттям "Відмінно": $excellentCount');
-
-  // 3. Деструктуризація зведеного запису WorkoutSummary
-  final (
-    :count,
-    :totalDurationMin,
-    :totalDistanceKm,
-    :averagePulse,
-    :maxDurationMin,
-    :longestWorkout,
-    :averageCalories,
-  ) = computeWorkoutSummary(
-    repository.all,
-  );
-
-  print('\n--- Зведена статистика (Record) ---');
+  print('\n3. Обробка помилок: Future.wait проти .wait');
   print(
-    'Кількість: $count, час: $totalDurationMin хв '
-    '(макс: $maxDurationMin хв), дистанція: ${totalDistanceKm.toStringAsFixed(1)} км',
+    await testFutureWaitPartialFailure(
+      AsyncRepository<WorkoutEntry>(),
+      sampleEntries,
+    ),
   );
   print(
-    'Середній пульс: ${averagePulse.toStringAsFixed(1)} уд/хв, '
-    'середні витрати: ${averageCalories.toStringAsFixed(0)} ккал',
+    await testRecordListWaitPartialFailure(
+      AsyncRepository<WorkoutEntry>(),
+      sampleEntries,
+    ),
   );
-  if (longestWorkout != null) {
-    print('Найдовше тренування: $longestWorkout');
+
+  // ЕТАП 2: Stream та Isolate.run
+  print('\n4. Лінивий генератор async* та await for (пп. 7–8)');
+  var generatorStarted = false;
+  final lazyStream = streamWorkoutEntries(
+    sampleEntries,
+    onBodyStarted: () {
+      generatorStarted = true;
+      print('  [async*] Тіло генератора стартувало!');
+    },
+  );
+  print('Одразу після виклику генератора started = $generatorStarted');
+  await for (final entry in lazyStream) {
+    print('  [await for] ${entry.isoDate} — ${entry.activity}');
+  }
+  print('Після споживання потоку started = $generatorStarted');
+
+  print('\n5. StreamController: 3 події до підписки та listen (пп. 9–10)');
+  final buffered = await runBufferedControllerDemo(sampleEntries);
+  print('Отримано подій після підписки: ${buffered.length}');
+  for (final event in buffered) {
+    print('  $event');
   }
 
-  // 4. Запечатана ієрархія ActivitySession та зіставлення зі зразком (when)
-  final sessions = [
-    for (final entry in repository.all) ActivitySession.fromEntry(entry),
-  ];
-
-  print('\n--- Аналіз навантаження (sealed + when) ---');
-  for (final session in sessions.take(_previewSessionsLimit)) {
-    final loadNote = evaluateSessionLoad(session);
-    final restHours = recommendedRestHours(session);
-    print(
-      '  • ${session.categoryTitle}: $loadNote (відпочинок $restHours год)',
-    );
+  print('\n6. Помилка в середині потоку: await for проти listen (п. 11)');
+  final errorComparison = await compareStreamErrorHandling(sampleEntries);
+  print('Поведінка await for:');
+  for (final line in errorComparison.awaitForLog) {
+    print('  $line');
+  }
+  print('Поведінка listen(cancelOnError: false):');
+  for (final line in errorComparison.listenLog) {
+    print('  $line');
   }
 
-  // 5. Демонстрація кешування та контракту == / hashCode у Set
-  final cachedFirst = WorkoutEntry.cached(
-    date: DateTime(2026, 12, 1),
-    activity: 'Біг',
-    durationMin: 35,
-    distanceKm: 6.0,
-    pulse: 150,
-    feeling: Wellbeing.good,
-  );
-  final cachedSecond = WorkoutEntry.cached(
-    date: DateTime(2026, 12, 1),
-    activity: '  біг ',
-    durationMin: 35,
-    distanceKm: 6.0,
-    pulse: 150,
-    feeling: Wellbeing.good,
-  );
-  final uniqueEntries = <WorkoutEntry>{cachedFirst, cachedSecond};
-
-  print('\n--- Кеш та рівність у Set ---');
+  print('\n7. Одноразовий потік проти broadcast (п. 12)');
+  final streamTypes = await compareSingleAndBroadcastStreams(sampleEntries);
   print(
-    'identical(cachedFirst, cachedSecond): ${identical(cachedFirst, cachedSecond)}',
+    'Помилка повторної підписки (single): ${streamTypes.singleStreamError}',
   );
-  print('Розмір Set<WorkoutEntry>: ${uniqueEntries.length}');
+  print(
+    'Кількість доставлених подій двом слухачам (broadcast): '
+    '${streamTypes.broadcastDeliveries}',
+  );
+
+  print('\n8. Конвеєр потоку where -> map -> take (п. 13)');
+  final rawEventStream = Stream<WorkoutEvent>.fromIterable([
+    for (final entry in entries) WorkoutEvent(WorkoutEventType.added, entry),
+  ]);
+  final filteredSummaries = await transformWorkoutEvents(rawEventStream);
+  for (final summary in filteredSummaries) {
+    print('  $summary');
+  }
+
+  print('\n9. Isolate.run та ізоляція глобальної змінної (пп. 14–15)');
+  final benchmark = await benchmarkIsolateExecution(entries);
+  print('Синхронно у головному ізоляті: ${benchmark.syncElapsedMs} мс');
+  print('Паралельно через Isolate.run: ${benchmark.isolateElapsedMs} мс');
+  print(
+    'Значення globalProcessedIterations у головному ізоляті після Isolate.run: '
+    '$globalProcessedIterations',
+  );
 }

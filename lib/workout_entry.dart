@@ -135,7 +135,9 @@ class const WorkoutEntry({
       date: date,
       activity: normalizedActivity,
       durationMin: durationMin,
+      distanceKm: distanceKm,
       pulse: pulse,
+      feeling: feeling,
     );
 
     return _cache.putIfAbsent(
@@ -151,22 +153,20 @@ class const WorkoutEntry({
     );
   }
 
-  /// Формує детермінований ідентифікатор запису за ключовими полями.
+  /// Формує детермінований ідентифікатор запису за всіма його полями.
   static String buildId({
     required DateTime date,
     required String activity,
     required int durationMin,
+    required double distanceKm,
     required int pulse,
+    required Wellbeing feeling,
   }) {
-    return '${date.toIsoDate()}_${activity.trim().toLowerCase()}_'
-        '${durationMin}_$pulse';
+    final normalizedActivity = activity.trim().toLowerCase();
+    final formattedDistance = distanceKm.toStringAsFixed(2);
+    return '${date.toIsoDate()}|$normalizedActivity|$durationMin|'
+        '$formattedDistance|$pulse|${feeling.name}';
   }
-
-  /// Поточна кількість унікальних записів у внутрішньому кеші.
-  static int get cacheSize => _cache.length;
-
-  /// Очищає внутрішній кеш екземплярів.
-  static void clearCache() => _cache.clear();
 
   /// Унікальний ідентифікатор запису тренування.
   @override
@@ -174,8 +174,16 @@ class const WorkoutEntry({
     date: date,
     activity: activity,
     durationMin: durationMin,
+    distanceKm: distanceKm,
     pulse: pulse,
+    feeling: feeling,
   );
+
+  /// Поточна кількість унікальних записів у внутрішньому кеші.
+  static int get cacheSize => _cache.length;
+
+  /// Очищає внутрішній кеш екземплярів.
+  static void clearCache() => _cache.clear();
 
   /// Дата тренування в ISO-форматі `РРРР-ММ-ДД`.
   String get isoDate => date.toIsoDate();
