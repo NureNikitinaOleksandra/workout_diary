@@ -1,6 +1,6 @@
 # Щоденник тренувань (`workout_diary`)
 
-Консольний застосунок на мові Dart (SDK 3.13+) для обліку, валідації, аналізу та агрегування записів про фізичні тренування. Проєкт розробляється послідовно в межах циклу лабораторних робіт із дисципліни «Програмування мовою Dart».
+Консольний застосунок на мові Dart (SDK 3.13+) для обліку, валідації, асинхронного збереження, потокової обробки та аналізу записів про фізичні тренування. Проєкт розробляється послідовно в межах циклу лабораторних робіт із дисципліни «Програмування мовою Dart».
 
 ## Варіант та предметна область
 
@@ -19,31 +19,36 @@
 ```text
 workout_diary/
 ├── bin/
-│   └── workout_diary.dart       # Точка входу застосунку та запуск сценарію обробки
-├── lib/                         # Модулі предметної області (ООП-модель та утиліти)
-│   ├── activity_session.dart    # Інтерфейс PulseTrackable, HeartRateZoneMixin, sealed-ієрархія ActivitySession
-│   ├── repository.dart          # Інтерфейс Identifiable та узагальнене сховище Repository<T Identifiable extends>
-│   ├── wellbeing.dart           # Перелічення з членами Wellbeing (рівні самопочуття та рекомендації)
-│   ├── workout_analytics.dart   # Замикання, зведення через Record та оцінка навантаження (when)
-│   ├── workout_data.dart        # Константи доменних меж та тестовий набір вхідних CSV-рядків
-│   ├── workout_entry.dart       # Незмінний клас WorkoutEntry (первинний конструктор Dart 3.13, fromCsv, cached, ==, hashCode)
-│   ├── workout_extensions.dart  # Розширення для DateTime (toIsoDate, calendarDaysUntil) та Iterable<num> (averageOrZero)
-│   ├── workout_parser.dart      # Безпечний CSV-парсер, RegExp та маскування дат
-│   ├── workout_report.dart      # Модуль групування, сортування та форматування звіту з ЛР 1
-│   └── workout_validator.dart   # Логічна валідація полів та календарні допоміжні функції з ЛР 1
-├── test/                        # Каталог для модульних тестів
-├── docs/                        # Звіти до лабораторних робіт у форматі PDF
-├── analysis_options.yaml        # Правила статичного аналізу (package:lints/recommended.yaml)
-├── CHANGELOG.md                 # Журнал змін версій проєкту
-├── pubspec.yaml                 # Конфігурація пакета та залежностей
-└── README.md                    # Опис проєкту та обґрунтування архітектурних рішень
+│   └── workout_diary.dart           # Точка входу та демонстраційний сценарій (Future, Stream, Isolate)
+├── lib/
+│   ├── activity_session.dart        # Запечатана ієрархія ActivitySession та домішка PulseZoneTrackable
+│   ├── async_experiments.dart       # Експерименти з Stopwatch, Future.wait та ParallelWaitError
+│   ├── async_repository.dart        # Асинхронне сховище AsyncRepository<T Identifiable extends>
+│   ├── repository.dart              # Інтерфейс Identifiable та синхронне сховище Repository<T>
+│   ├── wellbeing.dart               # Розширене перелічення Wellbeing
+│   ├── workout_analytics.dart       # Імпорт CSV, агрегація Record та зіставлення зі зразком
+│   ├── workout_data.dart            # Константи предметної області та тестовий набір rawWorkoutRecords
+│   ├── workout_entry.dart           # Незмінний клас WorkoutEntry з первинним конструктором
+│   ├── workout_extensions.dart      # Методи розширення для DateTime та Iterable<num>
+│   ├── workout_isolate_worker.dart  # Важкі обчислення TRIMP в окремому ізоляті через Isolate.run
+│   ├── workout_parser.dart          # Безпечний розбір дат із RegExp
+│   ├── workout_report.dart          # Форматування консольного звіту та сортування
+│   ├── workout_stream_service.dart  # Генератор async*, StreamController, обробка помилок і конвеєр потоку
+│   └── workout_validator.dart       # Валідація полів тренування
+├── test/
+│   └── workout_diary_test.dart      # Модульні тести асинхронного сховища, потоків та ізолятів
+├── docs/                            # Звіти до лабораторних робіт у форматі PDF
+├── analysis_options.yaml            # Налаштування статичного аналізу (lints + unawaited/discarded_futures)
+├── pubspec.yaml                     # Конфігурація пакета та залежностей
+└── README.md                        # Документація проєкту
 ```
 
 ## Обґрунтування архітектурних рішень та залежностей
 
-- **Розподіл між `bin/` і `lib/`:** у `bin/workout_diary.dart` залишено лише точку входу та консольний сценарій, а моделі, сховище, парсер і аналітика винесено в `lib/` для повторного використання та тестування.
+- **Розподіл між `bin/` і `lib/`:** у `bin/workout_diary.dart` залишено лише демонстраційний сценарій запуску, усю бізнес-логіку та асинхронні сервіси винесено в `lib/` для повторного використання та ізольованого тестування в `test/workout_diary_test.dart`.
 - **Вибір типів даних:** запис із ЛР 1 замінено незмінним класом `WorkoutEntry` із перевизначеними `==` та `hashCode`, категорії самопочуття подано як `enum Wellbeing`, види тренувань — як `sealed class ActivitySession`, а для агрегації використано типізовані `Record` і `Repository<T extends Identifiable>`.
-- **Залежності:** робочий код використовує лише стандартну бібліотеку `dart:core`; у `dev_dependencies` підключено `lints` (альтернатива — `very_good_analysis` або ручний перелік правил; обрано офіційний рекомендований набір `package:lints/recommended.yaml`).
+- **Асинхронність, потоки та ізоляти:** для імітації операцій введення-виведення використано `Future.delayed` і узагальнене сховище `AsyncRepository<T extends Identifiable>`; для потокової передачі подій `WorkoutEvent` застосовано ліниві генератори `async*` і `StreamController` з обов’язковим скасуванням `StreamSubscription`; для ресурсомістких обчислень індексу кардіонавантаження використано `Isolate.run` без блокування головного циклу подій.
+- **Залежності:** робочий код використовує виключно стандартні бібліотеки Dart (`dart:core`, `dart:async`, `dart:isolate`, `dart:math`). У секції `dev_dependencies` підключено офіційні пакети `lints` (альтернатива — `very_good_analysis` або ручний перелік правил; обрано рекомендований командою Dart набір `package:lints/recommended.yaml` із доповненням `unawaited_futures` і `discarded_futures`) і `test` (альтернатива — власні перевірки через `assert` у `bin/`; обрано стандартний фреймворк `package:test` через підтримку `group`, `setUp` і потокових матчерів `expectLater`); обидва пакети розміщено саме в `dev_dependencies`, оскільки вони потрібні лише під час розробки й перевірки коду та не входять до середовища виконання кінцевого застосунку.
 
 ## Використання `!`, `late` та `dynamic`
 
@@ -56,8 +61,10 @@ workout_diary/
 ## Запуск і перевірка якості
 
 ```bash
+dart pub get
 dart format .
 dart analyze
 dart fix --dry-run
+dart test
 dart run
 ```
