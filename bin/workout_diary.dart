@@ -1,62 +1,111 @@
+import 'dart:async';
+
 import 'package:workout_diary/async_experiments.dart';
 import 'package:workout_diary/async_repository.dart';
 import 'package:workout_diary/workout_analytics.dart';
 import 'package:workout_diary/workout_data.dart' show rawWorkoutRecords;
 import 'package:workout_diary/workout_entry.dart';
+import 'package:workout_diary/workout_isolate_worker.dart';
+import 'package:workout_diary/workout_stream_service.dart';
 
-/// Точка входу застосунку (ЛР 3, Future, async/await та обробка помилок).
+/// Точка входу застосунку (ЛР 3: Future, Stream та Isolate.run).
 Future<void> main() async {
   final imported = importWorkoutsFromCsv(rawWorkoutRecords);
-  final sampleEntries = imported.entries.take(3).toList();
+  final entries = imported.entries;
+  final sampleEntries = entries.take(3).toList();
 
-  // 1. Базові CRUD-операції асинхронного сховища (п. 2)
+  // ЕТАП 1: Future та AsyncRepository
+  print('1. Асинхронне сховище AsyncRepository');
   final repository = AsyncRepository<WorkoutEntry>();
   for (final entry in sampleEntries) {
     await repository.save(entry);
   }
   final allLoaded = await repository.loadAll();
-  final firstId = sampleEntries.first.id;
-  final found = await repository.load(firstId);
-  final removed = await repository.delete(firstId);
-
-  print('1. Асинхронне сховище AsyncRepository');
+  final found = await repository.load(sampleEntries.first.id);
+  final removed = await repository.delete(sampleEntries.first.id);
   print('Завантажено записів: ${allLoaded.length}');
   print('Пошук за id: ${found?.activity} (${found?.isoDate})');
-  print('Видалено запис: $removed, залишилось у сховищі: ${repository.count}');
+  print('Видалено запис: $removed, залишилось: ${repository.count}');
 
-  // 2. Демонстрація «забутого await» (пп. 1 і 3)
-  // УВАГА: для першого запуску та скріншота лінтера залиште рядок без await;
-  // перед фінальним комітом додайте `await` перед `repository.loadAll()`.
-  print('\n2. Виклик з await (порівняння із забутим await)');
-  final loadedWithAwait = await repository.loadAll();
-  print(
-    'Результат виклику з await: отримано ${loadedWithAwait.length} записів',
-  );
-
-  // 3. Порівняння послідовного та одночасного запуску 3 операцій по 500 мс (п. 4)
-  print('\n3. Stopwatch: послідовно проти Future.wait');
+  print('\n2. Stopwatch: послідовно проти Future.wait');
   final sequential = await runSequentialOperations();
   print('Послідовні await (3 × 500 мс): ${sequential.elapsedMs} мс');
-
   final concurrent = await runConcurrentOperations();
   print('Одночасний Future.wait (3 × 500 мс): ${concurrent.elapsedMs} мс');
 
-  // 4. Обробка помилки групи операцій: Future.wait проти .wait (п. 5)
-  print('\n4. Обробка помилок: Future.wait проти .wait');
-  final repoForFutureWait = AsyncRepository<WorkoutEntry>();
-  print(await testFutureWaitPartialFailure(repoForFutureWait, sampleEntries));
+  print('\n3. Обробка помилок: Future.wait проти .wait');
+  print(
+    await testFutureWaitPartialFailure(
+      AsyncRepository<WorkoutEntry>(),
+      sampleEntries,
+    ),
+  );
+  print(
+    await testRecordListWaitPartialFailure(
+      AsyncRepository<WorkoutEntry>(),
+      sampleEntries,
+    ),
+  );
 
-  final repoForListWait = AsyncRepository<WorkoutEntry>();
-  print(await testRecordListWaitPartialFailure(repoForListWait, sampleEntries));
-
-  // 5. Неспіймана асинхронна помилка при try/catch без await (п. 6)
-  // Тимчасово розкоментуйте блок нижче для отримання скріншота неспійманого
-  // винятку, після чого замініть на виклик із `await` перед комітом.
-  print('\n5. try/catch навколо виклику без await');
-  try {
-    await repository.save(sampleEntries.first, simulateError: true);
-    print('Блок try завершився без винятку!');
-  } on RepositoryException catch (e) {
-    print('Спіймано в try/catch: $e');
+  // ЕТАП 2: Stream та Isolate.run
+  print('\n4. Лінивий генератор async* та await for (пп. 7–8)');
+  var generatorStarted = false;
+  final lazyStream = streamWorkoutEntries(
+    sampleEntries,
+    onBodyStarted: () {
+      generatorStarted = true;
+      print('  [async*] Тіло генератора стартувало!');
+    },
+  );
+  print('Одразу після виклику генератора started = $generatorStarted');
+  await for (final entry in lazyStream) {
+    print('  [await for] ${entry.isoDate} — ${entry.activity}');
   }
+  print('Після споживання потоку started = $generatorStarted');
+
+  print('\n5. StreamController: 3 події до підписки та listen (пп. 9–10)');
+  final buffered = await runBufferedControllerDemo(sampleEntries);
+  print('Отримано подій після підписки: ${buffered.length}');
+  for (final event in buffered) {
+    print('  $event');
+  }
+
+  print('\n6. Помилка в середині потоку: await for проти listen (п. 11)');
+  final errorComparison = await compareStreamErrorHandling(sampleEntries);
+  print('Поведінка await for:');
+  for (final line in errorComparison.awaitForLog) {
+    print('  $line');
+  }
+  print('Поведінка listen(cancelOnError: false):');
+  for (final line in errorComparison.listenLog) {
+    print('  $line');
+  }
+
+  print('\n7. Одноразовий потік проти broadcast (п. 12)');
+  final streamTypes = await compareSingleAndBroadcastStreams(sampleEntries);
+  print(
+    'Помилка повторної підписки (single): ${streamTypes.singleStreamError}',
+  );
+  print(
+    'Кількість доставлених подій двом слухачам (broadcast): '
+    '${streamTypes.broadcastDeliveries}',
+  );
+
+  print('\n8. Конвеєр потоку where -> map -> take (п. 13)');
+  final rawEventStream = Stream<WorkoutEvent>.fromIterable([
+    for (final entry in entries) WorkoutEvent(WorkoutEventType.added, entry),
+  ]);
+  final filteredSummaries = await transformWorkoutEvents(rawEventStream);
+  for (final summary in filteredSummaries) {
+    print('  $summary');
+  }
+
+  print('\n9. Isolate.run та ізоляція глобальної змінної (пп. 14–15)');
+  final benchmark = await benchmarkIsolateExecution(entries);
+  print('Синхронно у головному ізоляті: ${benchmark.syncElapsedMs} мс');
+  print('Паралельно через Isolate.run: ${benchmark.isolateElapsedMs} мс');
+  print(
+    'Значення globalProcessedIterations у головному ізоляті після Isolate.run: '
+    '$globalProcessedIterations',
+  );
 }
