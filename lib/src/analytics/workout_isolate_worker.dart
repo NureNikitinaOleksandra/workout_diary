@@ -1,7 +1,7 @@
 import 'dart:isolate';
 import 'dart:math' as math;
 
-import 'workout_entry.dart';
+import '../models/workout_entry.dart';
 
 /// Глобальна змінна верхнього рівня для демонстрації ізоляції пам'яті (п. 15).
 int globalProcessedIterations = 0;

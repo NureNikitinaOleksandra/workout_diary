@@ -1,4 +1,4 @@
-import 'workout_data.dart';
+import '../models/workout_data.dart';
 
 /// Регулярний вираз для перевірки формату дати РРРР-ММ-ДД з іменованими групами.
 final RegExp _isoDatePattern = RegExp(

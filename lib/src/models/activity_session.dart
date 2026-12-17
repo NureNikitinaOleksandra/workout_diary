@@ -1,6 +1,6 @@
+import '../analytics/workout_extensions.dart';
 import 'wellbeing.dart';
 import 'workout_entry.dart';
-import 'workout_extensions.dart';
 
 /// Масштабуючий дільник пульсу у спрощеній формулі енерговитрат.
 const double _caloriesPulseDivisor = 20.0;

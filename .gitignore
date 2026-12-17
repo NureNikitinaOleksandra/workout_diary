@@ -2,3 +2,6 @@
 # Created by `dart pub`
 .dart_tool/
 build/
+doc/api/
+*.exe
+.env

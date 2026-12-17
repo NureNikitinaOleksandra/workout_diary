@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
-import 'package:workout_diary/async_experiments.dart';
-import 'package:workout_diary/async_repository.dart';
-import 'package:workout_diary/wellbeing.dart';
-import 'package:workout_diary/workout_entry.dart';
-import 'package:workout_diary/workout_isolate_worker.dart';
-import 'package:workout_diary/workout_stream_service.dart';
+import 'package:workout_diary/src/analytics/workout_isolate_worker.dart';
+import 'package:workout_diary/src/analytics/workout_stream_service.dart';
+import 'package:workout_diary/src/models/wellbeing.dart';
+import 'package:workout_diary/src/models/workout_entry.dart';
+import 'package:workout_diary/src/storage/async_experiments.dart';
+import 'package:workout_diary/src/storage/async_repository.dart';
 
 void main() {
   late WorkoutEntry runEntry;

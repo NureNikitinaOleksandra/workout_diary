@@ -1,4 +1,4 @@
-import 'workout_data.dart';
+import '../models/workout_data.dart';
 
 /// Перевіряє логічну коректність полів тренування [entry] відносно [referenceDate].
 ///

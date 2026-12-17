@@ -1,9 +1,9 @@
-import 'workout_analytics.dart';
-import 'workout_data.dart' show rawWorkoutRecords;
-import 'workout_entry.dart';
-import 'workout_extensions.dart';
-import 'workout_parser.dart' show maskDateYear;
-import 'workout_validator.dart' show formatWorkoutAge;
+import '../analytics/workout_analytics.dart';
+import '../analytics/workout_extensions.dart';
+import '../analytics/workout_validator.dart' show formatWorkoutAge;
+import '../models/workout_data.dart' show rawWorkoutRecords;
+import '../models/workout_entry.dart';
+import '../storage/workout_parser.dart' show maskDateYear;
 
 /// Критерій сортування записів про тренування.
 enum WorkoutSortBy {

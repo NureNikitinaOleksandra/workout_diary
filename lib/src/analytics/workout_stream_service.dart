@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'workout_entry.dart';
+import '../models/workout_entry.dart';
 
 /// Тип події зміни стану у щоденнику тренувань.
 enum WorkoutEventType {

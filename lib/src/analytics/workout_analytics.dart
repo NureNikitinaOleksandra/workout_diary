@@ -1,6 +1,6 @@
-import 'activity_session.dart';
-import 'wellbeing.dart';
-import 'workout_entry.dart';
+import '../models/activity_session.dart';
+import '../models/wellbeing.dart';
+import '../models/workout_entry.dart';
 import 'workout_extensions.dart';
 
 /// Кількість хвилин в одній годині для обчислення середньої швидкості.

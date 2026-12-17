@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'async_repository.dart';
-import 'workout_entry.dart';
+import '../models/workout_entry.dart';
+import '../storage/async_repository.dart';
 
 /// Результат заміру тривалості пакетного виконання асинхронних кроків.
 typedef BatchTimingResult = ({List<String> steps, int elapsedMs});

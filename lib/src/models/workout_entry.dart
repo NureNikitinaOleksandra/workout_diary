@@ -1,4 +1,8 @@
-import 'repository.dart';
+import 'dart:convert';
+
+import '../analytics/workout_extensions.dart';
+import '../storage/repository.dart';
+import '../storage/workout_parser.dart' show parseDateStrict;
 import 'wellbeing.dart';
 import 'workout_data.dart'
     show
@@ -10,8 +14,6 @@ import 'workout_data.dart'
         minDistanceKm,
         minDurationMin,
         minPulse;
-import 'workout_extensions.dart';
-import 'workout_parser.dart' show parseDateStrict;
 
 /// Кількість хвилин в одній годині для обчислення середньої швидкості.
 const int _minutesPerHour = 60;
@@ -121,6 +123,82 @@ class const WorkoutEntry({
     );
   }
 
+  /// Створює [WorkoutEntry] із JSON-словника [json] із ручною перевіркою типів
+  /// і обмежень предметної області.
+  ///
+  /// Очікує поле `date` у форматі `РРРР-ММ-ДД`. Викидає [TypeError], якщо типи
+  /// полів не відповідають очікуваним, або [FormatException], якщо порушено
+  /// формат дати чи допустимі межі значень.
+  factory WorkoutEntry.fromJson(Map<String, dynamic> json) {
+    final rawDate = json['date'] as String;
+    final date = parseDateStrict(rawDate);
+    if (date == null) {
+      throw FormatException('Некоректна дата "$rawDate"');
+    }
+
+    final rawActivity = (json['activity'] as String).trim();
+    if (rawActivity.isEmpty) {
+      throw const FormatException('Поле "activity" не може бути порожнім.');
+    }
+
+    final durationMin = json['durationMin'] as int;
+    if (durationMin < minDurationMin || durationMin > maxDurationMin) {
+      throw FormatException(
+        'Поле "durationMin" має бути в межах '
+        '$minDurationMin–$maxDurationMin хв, отримано $durationMin.',
+      );
+    }
+
+    final distanceKm = (json['distanceKm'] as num).toDouble();
+    if (distanceKm.isNaN ||
+        distanceKm.isInfinite ||
+        distanceKm < minDistanceKm ||
+        distanceKm > maxDistanceKm) {
+      throw FormatException(
+        'Поле "distanceKm" має бути скінченним числом у межах '
+        '$minDistanceKm–$maxDistanceKm км, отримано $distanceKm.',
+      );
+    }
+
+    final pulse = json['pulse'] as int;
+    if (pulse < minPulse || pulse > maxPulse) {
+      throw FormatException(
+        'Поле "pulse" має бути в межах $minPulse–$maxPulse уд/хв, '
+        'отримано $pulse.',
+      );
+    }
+
+    final rawFeeling = json['feeling'] as String;
+    final feeling = Wellbeing.tryParse(rawFeeling);
+    if (feeling == null) {
+      throw FormatException('Невідоме самопочуття "$rawFeeling".');
+    }
+
+    return WorkoutEntry(
+      date: date,
+      activity: rawActivity,
+      durationMin: durationMin,
+      distanceKm: distanceKm,
+      pulse: pulse,
+      feeling: feeling,
+    );
+  }
+
+  /// Серіалізує запис тренування у JSON-сумісний словник.
+  ///
+  /// Поле `id` додається для зручності споживачів HTTP-сервісу; під час
+  /// виклику [WorkoutEntry.fromJson] ідентифікатор обчислюється заново
+  /// з шести основних полів моделі.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'date': date.toIsoDate(),
+    'activity': activity,
+    'durationMin': durationMin,
+    'distanceKm': distanceKm,
+    'pulse': pulse,
+    'feeling': feeling.name,
+  };
+
   /// Повертає кешований екземпляр [WorkoutEntry] або створює новий та зберігає його.
   factory WorkoutEntry.cached({
     required DateTime date,
@@ -153,7 +231,7 @@ class const WorkoutEntry({
     );
   }
 
-  /// Формує детермінований ідентифікатор запису за всіма його полями.
+  /// Формує детермінований URL-безпечний ідентифікатор запису за всіма полями.
   static String buildId({
     required DateTime date,
     required String activity,
@@ -164,8 +242,19 @@ class const WorkoutEntry({
   }) {
     final normalizedActivity = activity.trim().toLowerCase();
     final formattedDistance = distanceKm.toStringAsFixed(2);
-    return '${date.toIsoDate()}|$normalizedActivity|$durationMin|'
+    final rawKey =
+        '${date.toIsoDate()}|$normalizedActivity|$durationMin|'
         '$formattedDistance|$pulse|${feeling.name}';
+    return '${date.toIsoDate()}-${_shortHash(rawKey)}';
+  }
+
+  static String _shortHash(String input) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(input)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   /// Унікальний ідентифікатор запису тренування.
