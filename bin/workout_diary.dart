@@ -27,6 +27,12 @@ Future<void> main() async {
   print('Пошук за id: ${found?.activity} (${found?.isoDate})');
   print('Видалено запис: $removed, залишилось: ${repository.count}');
 
+  print('\n1.1. Помилка «забутий await» (п. 3)');
+  await demonstrateForgottenAwait(
+    AsyncRepository<WorkoutEntry>(),
+    sampleEntries.first,
+  );
+
   print('\n2. Stopwatch: послідовно проти Future.wait');
   final sequential = await runSequentialOperations();
   print('Послідовні await (3 × 500 мс): ${sequential.elapsedMs} мс');
@@ -45,6 +51,12 @@ Future<void> main() async {
       AsyncRepository<WorkoutEntry>(),
       sampleEntries,
     ),
+  );
+
+  print('\n3.1. Неспіймана асинхронна помилка без await (п. 6)');
+  await demonstrateUncaughtAsyncError(
+    AsyncRepository<WorkoutEntry>(),
+    sampleEntries.first,
   );
 
   // ЕТАП 2: Stream та Isolate.run
@@ -102,10 +114,19 @@ Future<void> main() async {
 
   print('\n9. Isolate.run та ізоляція глобальної змінної (пп. 14–15)');
   final benchmark = await benchmarkIsolateExecution(entries);
-  print('Синхронно у головному ізоляті: ${benchmark.syncElapsedMs} мс');
-  print('Паралельно через Isolate.run: ${benchmark.isolateElapsedMs} мс');
   print(
-    'Значення globalProcessedIterations у головному ізоляті після Isolate.run: '
-    '$globalProcessedIterations',
+    'Синхронно у головному ізоляті: ${benchmark.syncElapsedMs} мс '
+    '(тіків таймера 50 мс: ${benchmark.syncTimerTicks})',
+  );
+  print(
+    'Паралельно через Isolate.run: ${benchmark.isolateElapsedMs} мс '
+    '(тіків таймера 50 мс: ${benchmark.isolateTimerTicks})',
+  );
+  print(
+    'globalProcessedIterations: '
+    'головний до = ${benchmark.mainBefore}, '
+    'усередині ізолята до = ${benchmark.seenInsideIsolateBefore}, '
+    'після = ${benchmark.seenInsideIsolateAfter}, '
+    'головний після = ${benchmark.mainAfter}',
   );
 }

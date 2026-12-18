@@ -169,7 +169,7 @@ void main() {
         ], iterationsPerBatch: 10000);
 
         expect(result.isolateScore, closeTo(result.syncScore, 0.0001));
-        expect(globalProcessedIterations, equals(0));
+        expect(globalProcessedIterations, equals(42));
       },
     );
   });

@@ -90,3 +90,57 @@ Future<String> testRecordListWaitPartialFailure(
     return buffer.toString().trimRight();
   }
 }
+
+/// Демонструє помилку «забутий await» (п. 3):
+/// показує кількість записів до виклику, одразу після та після завершення Future.
+Future<void> demonstrateForgottenAwait(
+  AsyncRepository<WorkoutEntry> repository,
+  WorkoutEntry entry,
+) async {
+  print('До виклику save (без await): записів = ${repository.count}');
+
+  // Навмисно без await лише для демонстрації дефекту (п. 3).
+  // У робочому коді тут має бути await.
+  // ignore: unawaited_futures
+  repository.save(entry);
+  print(
+    'Одразу після виклику (до завершення Future): '
+    'записів = ${repository.count}',
+  );
+
+  await Future<void>.delayed(repository.ioDelay * 2);
+  print(
+    'Після паузи (коли Future уже завершився): '
+    'записів = ${repository.count}',
+  );
+}
+
+/// Демонструє неспійману асинхронну помилку (п. 6):
+/// try/catch навколо виклику без await її не ловить, але її перехоплює runZonedGuarded.
+Future<void> demonstrateUncaughtAsyncError(
+  AsyncRepository<WorkoutEntry> repository,
+  WorkoutEntry entry,
+) async {
+  final caught = Completer<void>();
+
+  runZonedGuarded(
+    () {
+      try {
+        // Навмисно без await: try/catch завершиться синхронно до виникнення збою.
+        // ignore: discarded_futures
+        repository.save(entry, simulateError: true);
+        print('try/catch завершився синхронно — помилка не перехоплена');
+      } on RepositoryException catch (e) {
+        print('Перехоплено в try/catch: $e');
+      }
+    },
+    (Object error, StackTrace stackTrace) {
+      print('Перехоплено в runZonedGuarded: $error');
+      if (!caught.isCompleted) {
+        caught.complete();
+      }
+    },
+  );
+
+  await caught.future;
+}

@@ -21,8 +21,8 @@ workout_diary/
 ├── bin/
 │   └── workout_diary.dart           # Точка входу та демонстраційний сценарій (Future, Stream, Isolate)
 ├── lib/
-│   ├── activity_session.dart        # Запечатана ієрархія ActivitySession та домішка PulseZoneTrackable
-│   ├── async_experiments.dart       # Експерименти з Stopwatch, Future.wait та ParallelWaitError
+│   ├── activity_session.dart        # Запечатана ієрархія ActivitySession та домішка HeartRateZoneMixin
+│   ├── async_experiments.dart       # Експерименти з «забутим await», Stopwatch, Future.wait, ParallelWaitError та runZonedGuarded
 │   ├── async_repository.dart        # Асинхронне сховище AsyncRepository<T Identifiable extends>
 │   ├── repository.dart              # Інтерфейс Identifiable та синхронне сховище Repository<T>
 │   ├── wellbeing.dart               # Розширене перелічення Wellbeing
@@ -50,13 +50,11 @@ workout_diary/
 - **Асинхронність, потоки та ізоляти:** для імітації операцій введення-виведення використано `Future.delayed` і узагальнене сховище `AsyncRepository<T extends Identifiable>`; для потокової передачі подій `WorkoutEvent` застосовано ліниві генератори `async*` і `StreamController` з обов’язковим скасуванням `StreamSubscription`; для ресурсомістких обчислень індексу кардіонавантаження використано `Isolate.run` без блокування головного циклу подій.
 - **Залежності:** робочий код використовує виключно стандартні бібліотеки Dart (`dart:core`, `dart:async`, `dart:isolate`, `dart:math`). У секції `dev_dependencies` підключено офіційні пакети `lints` (альтернатива — `very_good_analysis` або ручний перелік правил; обрано рекомендований командою Dart набір `package:lints/recommended.yaml` із доповненням `unawaited_futures` і `discarded_futures`) і `test` (альтернатива — власні перевірки через `assert` у `bin/`; обрано стандартний фреймворк `package:test` через підтримку `group`, `setUp` і потокових матчерів `expectLater`); обидва пакети розміщено саме в `dev_dependencies`, оскільки вони потрібні лише під час розробки й перевірки коду та не входять до середовища виконання кінцевого застосунку.
 
-## Використання `!`, `late` та `dynamic`
+### Обґрунтування `!`, `late` та `dynamic`
 
-У кодовій базі проєкту **не використано жодного** оператора `!`, ключового слова `late` або типу `dynamic`:
-
-- Розбір зовнішніх рядкових даних виконується через `int.tryParse`, `double.tryParse`, `Wellbeing.tryParse` і `parseDateStrict` із перевірками на `null` та промоцією типів.
-- Усі поля моделей ініціалізуються безпосередньо через первинні та перенаправляючі конструктори без відкладеної ініціалізації (`late`).
-- Узагальнене сховище та аналітика строго типізовані (`T extends Identifiable`, `Iterable<num>`, іменовані `Record`).
+- **Оператор `!`** не використовується в `lib/`, `bin/` та `test/`.
+- **Тип `dynamic`** не використовується в `lib/`, `bin/` та `test/`.
+- **Ключове слово `late`** у виробничому коді (`lib/`, `bin/`) не використовується. Воно застосоване лише в `test/workout_diary_test.dart` для змінних `runEntry`, `strengthEntry`, `swimEntry` (рядки 12–14) і `repository` (рядок 44), які перестворюються перед кожним тестом у відповідних блоках `setUp()`. Це дозволяє залишати змінні ненульовими (non-nullable) без непотрібного перетворення їх на `T?` і використання `!` чи `?.` у кожному `expect(...)`. Ризик `LateInitializationError` під час виконання виключено тим, що `setUp()` гарантовано виконується перед запуском кожного тесту в групі.
 
 ## Запуск і перевірка якості
 
