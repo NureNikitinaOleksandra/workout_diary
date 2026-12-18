@@ -5,3 +5,5 @@ build/
 doc/api/
 *.exe
 .env
+data/sample_large.csv
+data/workouts.json

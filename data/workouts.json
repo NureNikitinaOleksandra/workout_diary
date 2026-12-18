@@ -1,0 +1,29 @@
+[
+  {
+    "id": "2026-12-10-962bc13e",
+    "date": "2026-12-10",
+    "activity": "Біг",
+    "durationMin": 42,
+    "distanceKm": 7.2,
+    "pulse": 154,
+    "feeling": "good"
+  },
+  {
+    "id": "2026-12-12-86f3e16e",
+    "date": "2026-12-12",
+    "activity": "Силове",
+    "durationMin": 55,
+    "distanceKm": 0.0,
+    "pulse": 128,
+    "feeling": "excellent"
+  },
+  {
+    "id": "2026-12-14-1eecb3b8",
+    "date": "2026-12-14",
+    "activity": "Біг",
+    "durationMin": 35,
+    "distanceKm": 5.8,
+    "pulse": 162,
+    "feeling": "satisfactory"
+  }
+]
