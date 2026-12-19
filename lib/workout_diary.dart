@@ -17,6 +17,7 @@ export 'src/models/wellbeing.dart';
 export 'src/models/workout_data.dart' hide WorkoutEntry;
 export 'src/models/workout_entry.dart';
 export 'src/network/weather_api_client.dart';
+export 'src/server/workout_server.dart';
 export 'src/storage/async_experiments.dart';
 export 'src/storage/async_repository.dart';
 export 'src/storage/json_workout_repository.dart';

@@ -25,5 +25,14 @@
     "distanceKm": 5.8,
     "pulse": 162,
     "feeling": "satisfactory"
+  },
+  {
+    "id": "2026-12-18-2b1a6f5f",
+    "date": "2026-12-18",
+    "activity": "Плавання",
+    "durationMin": 40,
+    "distanceKm": 1.5,
+    "pulse": 142,
+    "feeling": "good"
   }
 ]
